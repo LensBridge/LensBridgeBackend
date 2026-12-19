@@ -12,6 +12,7 @@ import com.ibrasoft.lensbridge.model.board.Poster;
 import com.ibrasoft.lensbridge.model.board.embedded.DeviceConfig;
 import com.ibrasoft.lensbridge.repository.sql.DeviceRepository;
 import com.ibrasoft.lensbridge.service.PosterService;
+import com.ibrasoft.lensbridge.service.PublicMediaStorage;
 import com.ibrasoft.lensbridge.service.R2StorageService;
 import com.ibrasoft.lensbridge.service.board.BoardContext;
 import com.ibrasoft.lensbridge.service.board.BoardPayloadAssembler;
@@ -76,7 +77,7 @@ class OfflineBundleServiceTest {
 
     private final DeviceRepository deviceRepository = mock(DeviceRepository.class);
     private final PosterService posterService = mock(PosterService.class);
-    private final R2StorageService r2 = mock(R2StorageService.class);
+    private final PublicMediaStorage r2 = mock(PublicMediaStorage.class);
     private final ObjectMapper objectMapper = Jackson2ObjectMapperBuilder.json()
             .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .build();

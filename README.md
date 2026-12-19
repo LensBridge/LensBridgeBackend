@@ -20,7 +20,7 @@ LensBridge is the _ultimate_ platform for collecting and sharing photos from eve
 - Java 21 or higher
 - Maven 3.9 or higher (Or use the wrapper)
 - Some form of SQL distribution (PostgreSQL, MySQL, etc.) - I use PostgreSQL in prod and SQLite for local development.
-- Cloudflare R2 (Or any S3-compatible storage service) for file storage
+- Cloudflare R2 (Or any S3-compatible storage service) for file storage: two buckets, see [Storage](#storage)
 - (Optional) SMTP server for email notifications
 
 ### Setup - Local Development
@@ -68,6 +68,23 @@ docker compose up --build
 ...aaaand that's it. Pretty anti-climactic. Make sure to include your SSL certs in the `docker/nginx/certs` directory and configure the environment variables accordingly. Once the container is running, the API will be accessible at `https://localhost/api/`.
 
 The app container publishes port 8085 on `127.0.0.1` only (override with `LENSBRIDGE_BIND_ADDRESS`); put nginx in front of it with `docker/nginx/nginx.conf`. The app takes the client address from `X-Forwarded-For` only when the connection comes from a trusted proxy (`server.forward-headers-strategy=native`, see `application.properties.example`), so rate limits and audit logs cannot be steered by a client's own headers.
+
+## Storage
+
+Media lives in two R2 buckets:
+
+| Bucket | Setting | Holds | Access |
+| --- | --- | --- | --- |
+| Public | `cloudflare.r2.bucket-name` | Board posters | Served to anyone under `cloudflare.r2.public-url` (a custom domain) |
+| Private | `cloudflare.r2.private-bucket-name` | People's media submissions and their thumbnails | No public access. Reached only through short-lived signed URLs |
+
+Set up the private bucket with **no custom domain and the `r2.dev` URL turned off**. R2 checks a signed URL only on its S3 endpoint (`<account-id>.r2.cloudflarestorage.com`); on a custom domain the signature is ignored and the file is served to anyone. Browsers upload straight to the private bucket, so give it a CORS rule allowing `PUT` from the frontend's origin. A frontend Content Security Policy must allow images from the S3 endpoint.
+
+Without `cloudflare.r2.private-bucket-name`, submissions fall back to the public bucket and the app warns at startup.
+
+**Moving to two buckets.** Submissions uploaded before the split sit in the public bucket. To move them, deploy with both `CLOUDFLARE_R2_PRIVATE_BUCKET_NAME` and `LENSBRIDGE_STORAGE_MOVE_LEGACY_UPLOADS=true`. At startup the app copies everything under `images/` and the thumbnail folder to the private bucket under the same keys, checks each copy's size, and only then deletes the public copy. Posters are untouched. It is safe to restart with the flag still on, and you can turn it off once the startup log reports 0 moved and 0 failed. Until the move has run, older uploads are not found.
+
+**Presigned uploads** are tracked in the `pending_uploads` table from presign until completion. A restart between the two steps no longer breaks an upload. Every 10 minutes a sweeper deletes the object of any upload that was presigned but never completed.
 
 ## API Documentation
 

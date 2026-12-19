@@ -37,7 +37,7 @@ public class GalleryService {
     private final UploadRepository uploadRepository;
     private final UserService userService;
     private final EventsRepository eventsRepository;
-    private final R2StorageService r2StorageService;
+    private final PrivateMediaStorage r2StorageService;
 
     public Page<GalleryItemDto> getAllApprovedGalleryItems(Pageable pageable) {
         return uploadRepository.findByApprovedTrueAndDeletedAtIsNull(sanitize(pageable))

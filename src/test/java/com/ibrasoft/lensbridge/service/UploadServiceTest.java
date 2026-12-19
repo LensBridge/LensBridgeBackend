@@ -34,7 +34,7 @@ class UploadServiceTest {
     private final UploadRepository uploadRepository = mock(UploadRepository.class);
     private final UserService userService = mock(UserService.class);
     private final EventsService eventsService = mock(EventsService.class);
-    private final R2StorageService r2 = mock(R2StorageService.class);
+    private final PrivateMediaStorage r2 = mock(PrivateMediaStorage.class);
 
     private UploadService service;
     private User owner;

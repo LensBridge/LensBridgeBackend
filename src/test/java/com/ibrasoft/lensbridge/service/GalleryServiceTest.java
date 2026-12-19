@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class GalleryServiceTest {
 
     private final UploadRepository uploadRepository = mock(UploadRepository.class);
-    private final R2StorageService r2 = mock(R2StorageService.class);
+    private final PrivateMediaStorage r2 = mock(PrivateMediaStorage.class);
     private GalleryService service;
 
     @BeforeEach

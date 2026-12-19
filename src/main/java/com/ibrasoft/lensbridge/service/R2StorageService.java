@@ -1,9 +1,6 @@
 package com.ibrasoft.lensbridge.service;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -12,9 +9,6 @@ import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.ResponseInputStream;
@@ -24,26 +18,37 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 
-@Service
-@RequiredArgsConstructor
+/**
+ * A client for one R2 bucket. It is not a bean itself: {@link com.ibrasoft.lensbridge.config.R2Config}
+ * makes one {@link PublicMediaStorage} and one {@link PrivateMediaStorage}, and each service asks
+ * for the one it means by type, so nothing can reach the wrong bucket by injecting this class.
+ */
 @Slf4j
-public class R2StorageService {
+public abstract class R2StorageService {
 
     private final S3Client s3Client;
-    private final S3Presigner presigner;
+    private final String bucketName;
+    /**
+     * Bucket names that may lead the path of a stored path-style URL, so {@link #extractObjectKey}
+     * can strip them. The private store also knows the public bucket, where uploads lived before
+     * the split.
+     */
+    private final Set<String> pathStyleBucketNames;
 
-    @Value("${cloudflare.r2.bucket-name}")
-    private String bucketName;
+    protected R2StorageService(S3Client s3Client, String bucketName, Set<String> pathStyleBucketNames) {
+        this.s3Client = s3Client;
+        this.bucketName = bucketName;
+        this.pathStyleBucketNames = Set.copyOf(pathStyleBucketNames);
+    }
 
-    @Value("${cloudflare.r2.public-url:}")
-    private String publicUrl;
-
-    @Value("${cloudflare.r2.url-expiration-minutes:15}")
-    private long urlExpirationMinutes;
+    /** The bucket this client reads and writes. */
+    public String getBucketName() {
+        return bucketName;
+    }
 
     /**
      * Upload an object directly to R2.
@@ -74,86 +79,6 @@ public class R2StorageService {
         );
 
         log.info("Uploaded object to R2: {}", objectKey);
-    }
-
-    /**
-     * Generate a presigned upload URL.
-     *
-     * The client uploads directly to R2 using this URL.
-     */
-    public String generatePresignedUploadUrl(
-            String objectKey,
-            String contentType,
-            long contentLength,
-            Duration expiration
-    ) {
-
-        PutObjectRequest putRequest = PutObjectRequest.builder()
-                .bucket(bucketName)
-                .key(objectKey)
-                .contentType(contentType)
-                .contentLength(contentLength)
-                .build();
-
-        PutObjectPresignRequest presignRequest =
-                PutObjectPresignRequest.builder()
-                        .signatureDuration(expiration)
-                        .putObjectRequest(putRequest)
-                        .build();
-
-        String url = presigner
-                .presignPutObject(presignRequest)
-                .url()
-                .toString();
-
-        log.debug("Generated presigned upload URL for {}", objectKey);
-
-        return url;
-    }
-
-    /**
-     * Convenience overload using configured expiration.
-     */
-    public String generatePresignedUploadUrl(
-            String objectKey,
-            String contentType,
-            long contentLength
-    ) {
-
-        return generatePresignedUploadUrl(
-                objectKey,
-                contentType,
-                contentLength,
-                Duration.ofMinutes(urlExpirationMinutes)
-        );
-    }
-
-    /**
-     * Generate a secure temporary download URL.
-     */
-    public String generatePresignedDownloadUrl(
-            String objectKey
-    ) {
-
-        GetObjectRequest getRequest = GetObjectRequest.builder()
-                .bucket(bucketName)
-                .key(objectKey)
-                .build();
-
-        GetObjectPresignRequest presignRequest =
-                GetObjectPresignRequest.builder()
-                        .signatureDuration(
-                                Duration.ofMinutes(urlExpirationMinutes)
-                        )
-                        .getObjectRequest(getRequest)
-                        .build();
-
-        String url = presigner
-                .presignGetObject(presignRequest)
-                .url()
-                .toString();
-
-        return rewriteToCustomDomain(url);
     }
 
     /**
@@ -253,8 +178,10 @@ public class R2StorageService {
                 path = path.substring(1);
             }
 
-            if (path.startsWith(bucketName + "/")) {
-                path = path.substring(bucketName.length() + 1);
+            for (String bucket : pathStyleBucketNames) {
+                if (path.startsWith(bucket + "/")) {
+                    return path.substring(bucket.length() + 1);
+                }
             }
 
             return path;
@@ -264,51 +191,6 @@ public class R2StorageService {
             log.error("Failed extracting object key", e);
 
             return null;
-        }
-    }
-
-    /**
-     * Replace R2 endpoint with public CDN/custom domain.
-     */
-    private String rewriteToCustomDomain(String originalUrl) {
-
-        if (publicUrl == null || publicUrl.isBlank()) {
-            return originalUrl;
-        }
-
-        try {
-
-            URI originalUri = URI.create(originalUrl);
-            URI publicUri = URI.create(publicUrl);
-
-            String path = originalUri.getPath();
-
-            if (path.startsWith("/" + bucketName + "/")) {
-                path = path.substring(bucketName.length() + 1);
-            }
-
-            StringBuilder rewritten = new StringBuilder();
-
-            rewritten.append(publicUri.getScheme())
-                    .append("://")
-                    .append(publicUri.getHost())
-                    .append(path);
-
-            if (originalUri.getQuery() != null) {
-                rewritten.append("?")
-                        .append(originalUri.getQuery());
-            }
-
-            return rewritten.toString();
-
-        } catch (Exception e) {
-
-            log.error(
-                    "Failed rewriting presigned URL to custom domain",
-                    e
-            );
-
-            return originalUrl;
         }
     }
 
@@ -348,23 +230,6 @@ public class R2StorageService {
     }
 
     /**
-     * Object key for a URL built as {@code <public-url>/<objectKey>}, the way poster images
-     * are stored. Falls back to {@link #extractObjectKey} for anything else.
-     */
-    public String objectKeyFromPublicUrl(String url) {
-        if (url != null && publicUrl != null && !publicUrl.isBlank()) {
-            String prefix = publicUrl.endsWith("/") ? publicUrl : publicUrl + "/";
-            if (url.startsWith(prefix)) {
-                // A public-url configured with a trailing slash yields "<base>//<key>".
-                String key = url.substring(prefix.length());
-                while (key.startsWith("/")) key = key.substring(1);
-                return key;
-            }
-        }
-        return extractObjectKey(url);
-    }
-
-    /**
      * Compute the SHA-256 hex digest of a stored object.
      * <p>
      * Streamed through the digest so a large upload (the admin limit is in the GB) never
@@ -384,52 +249,6 @@ public class R2StorageService {
             }
         }
         return HexFormat.of().formatHex(digest.digest());
-    }
-
-    /** How long the signed URLs this service hands out stay valid, in minutes. */
-    public long getUrlExpirationMinutes() {
-        return urlExpirationMinutes;
-    }
-
-    /**
-     * Generate a presigned download URL for an object, with access control.
-     * Throws SecurityException if the content is unapproved and the caller is not admin.
-     */
-    public String getSecureUrl(String objectKey, boolean approved, boolean isAdmin) {
-        if (!approved && !isAdmin) {
-            throw new SecurityException("Access denied: content is not approved");
-        }
-        return generatePresignedDownloadUrl(objectKey);
-    }
-
-    /**
-     * Generate a presigned download URL for a thumbnail, with access control.
-     */
-    public String getSecureThumbnailUrl(String thumbnailKey, boolean approved, boolean isAdmin) {
-        if (!approved && !isAdmin) {
-            throw new SecurityException("Access denied: content is not approved");
-        }
-        return generatePresignedDownloadUrl(thumbnailKey);
-    }
-
-    /**
-     * Signed URL for an upload's {@code fileUrl} column, which holds either a bare object key
-     * or a full URL. Same access control as {@link #getSecureUrl}.
-     */
-    public String getSecureUrlForStoredFile(String fileUrl, boolean approved, boolean isAdmin) {
-        return getSecureUrl(extractObjectKey(fileUrl), approved, isAdmin);
-    }
-
-    /**
-     * Signed URL for an upload's thumbnail, falling back to the full-size file while the
-     * thumbnail has not been generated yet (it is produced asynchronously after completion).
-     */
-    public String getSecureThumbnailUrlOrOriginal(String fileUrl, String thumbnailKey,
-            boolean approved, boolean isAdmin) {
-        if (thumbnailKey != null && !thumbnailKey.isBlank()) {
-            return getSecureThumbnailUrl(thumbnailKey, approved, isAdmin);
-        }
-        return getSecureUrlForStoredFile(fileUrl, approved, isAdmin);
     }
 
     /** An object's contents as downloaded. */

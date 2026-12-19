@@ -36,7 +36,7 @@ public class UploadService {
     private final UploadRepository uploadRepository;
     private final UserService userService;
     private final EventsService eventsService;
-    private final R2StorageService r2StorageService;
+    private final PrivateMediaStorage r2StorageService;
 
     @Value("${uploads.default-approved:false}")
     private boolean defaultApproved;

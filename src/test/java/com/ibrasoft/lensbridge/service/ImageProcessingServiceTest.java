@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 
 class ImageProcessingServiceTest {
 
-    private final R2StorageService r2 = mock(R2StorageService.class);
+    private final PrivateMediaStorage r2 = mock(PrivateMediaStorage.class);
     private final UploadRepository uploadRepository = mock(UploadRepository.class);
     private final ImageProcessingProperties properties = new ImageProcessingProperties();
     private ImageProcessingService service;

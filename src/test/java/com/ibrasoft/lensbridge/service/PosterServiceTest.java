@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -39,7 +38,7 @@ class PosterServiceTest {
     private PosterRepository posterRepository;
 
     @Mock
-    private R2StorageService r2StorageService;
+    private PublicMediaStorage r2StorageService;
 
     @Mock
     private ContentChangeNotifier contentChanges;
@@ -49,7 +48,9 @@ class PosterServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(service, "publicUrl", "https://cdn.example.com");
+        // The real PublicMediaStorage builds "<public-url>/<key>"; posters keep that URL.
+        org.mockito.Mockito.lenient().when(r2StorageService.publicUrlFor(anyString()))
+                .thenAnswer(inv -> "https://cdn.example.com/" + inv.getArgument(0));
     }
 
     private Poster poster(String title) {

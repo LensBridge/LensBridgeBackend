@@ -6,7 +6,10 @@ import com.ibrasoft.lensbridge.exception.ApiResponseException;
 import com.ibrasoft.lensbridge.exception.DailyLimitExceededException;
 import com.ibrasoft.lensbridge.exception.EventNotAcceptingUploadsException;
 import com.ibrasoft.lensbridge.model.auth.Role;
+import com.ibrasoft.lensbridge.model.upload.PendingUpload;
+import com.ibrasoft.lensbridge.model.upload.PendingUploadStatus;
 import com.ibrasoft.lensbridge.model.upload.Upload;
+import com.ibrasoft.lensbridge.repository.upload.PendingUploadRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -37,10 +40,14 @@ class UploadWorkflowServiceTest {
     private static final long SIZE = 2048;
 
     private final UploadService uploadService = mock(UploadService.class);
-    private final R2StorageService r2 = mock(R2StorageService.class);
+    private final PrivateMediaStorage r2 = mock(PrivateMediaStorage.class);
     private final UploadLimitsService limits = mock(UploadLimitsService.class);
     private final EventsService events = mock(EventsService.class);
     private final ImageProcessingService imageProcessing = mock(ImageProcessingService.class);
+    private final PendingUploadRepository pendingRepo = mock(PendingUploadRepository.class);
+    private final PendingUploadDbFake db = PendingUploadDbFake.backing(pendingRepo);
+    private final PendingUploadDbFake.MutableClock clock =
+            new PendingUploadDbFake.MutableClock(Instant.parse("2026-12-19T12:00:00Z"));
 
     private final UUID eventId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -53,7 +60,12 @@ class UploadWorkflowServiceTest {
         when(r2.generatePresignedUploadUrl(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong()))
                 .thenReturn("https://r2.example/put");
         when(events.isEventAcceptingUploads(eventId)).thenReturn(true);
-        service = new UploadWorkflowService(uploadService, r2, limits, events, imageProcessing);
+        service = newService();
+    }
+
+    /** Another instance (or the same one after a restart): it shares only the database. */
+    private UploadWorkflowService newService() {
+        return new UploadWorkflowService(uploadService, r2, limits, events, imageProcessing, pendingRepo, clock);
     }
 
     /** Presigns, then forgets the calls that made, so a test only sees what completion does. */
@@ -158,6 +170,7 @@ class UploadWorkflowServiceTest {
 
         verify(r2, never()).deleteObject(anyString());
         verify(uploadService, never()).createUpload(any(), any(), any(), any(), any(), anyBoolean(), any());
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.REJECTED);
     }
 
     // ── happy path ────────────────────────────────────────────────────────────
@@ -177,6 +190,8 @@ class UploadWorkflowServiceTest {
         assertThat(response.isVerified()).isTrue();
         verify(imageProcessing).generateThumbnail(upload);
         verify(limits).validateUpload(userId, Role.USER, SIZE, "image/jpeg");
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.COMPLETED);
+        assertThat(db.rowFor(key).getUploadId()).isEqualTo(upload.getUuid());
 
         // a second completion of the same key is a replay and must not reach storage again
         org.mockito.Mockito.clearInvocations(r2);
@@ -236,6 +251,12 @@ class UploadWorkflowServiceTest {
         expectRejected(key);
 
         verify(r2).deleteObject(key);
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.REJECTED);
+
+        // a rejected key is closed for good
+        org.mockito.Mockito.clearInvocations(r2);
+        expectRejected(key);
+        verifyStorageUntouched();
     }
 
     @Test
@@ -258,6 +279,7 @@ class UploadWorkflowServiceTest {
         expectRejected(key);
 
         verify(r2, never()).deleteObject(anyString());
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.ISSUED);
     }
 
     @Test
@@ -274,5 +296,73 @@ class UploadWorkflowServiceTest {
         when(uploadService.createUpload(eq(key), any(), eq(eventId), any(), any(), anyBoolean(), eq(userId)))
                 .thenReturn(upload);
         assertThat(complete(key).getUploadId()).isEqualTo(upload.getUuid());
+    }
+
+    // ── the pending-upload row ────────────────────────────────────────────────
+
+    @Test
+    void presignRecordsWhoTheKeyIsForAndWhenItLapses() {
+        String key = issueKey(userId);
+
+        PendingUpload row = db.rowFor(key);
+        assertThat(row.getUserId()).isEqualTo(userId);
+        assertThat(row.getEventId()).isEqualTo(eventId);
+        assertThat(row.getStatus()).isEqualTo(PendingUploadStatus.ISSUED);
+        assertThat(key).isEqualTo("images/" + row.getId());
+        // the URL's 15 minutes, plus grace for a PUT that started just before it expired
+        assertThat(row.getExpiresAt()).isEqualTo(clock.instant().plus(java.time.Duration.ofMinutes(20)));
+    }
+
+    @Test
+    void aKeySurvivesARestartBetweenPresignAndComplete() throws Exception {
+        String key = issueKey(userId);
+        storedObject(key, SIZE, "image/jpeg", SHA);
+        Upload upload = new Upload();
+        upload.setUuid(UUID.randomUUID());
+        when(uploadService.createUpload(eq(key), any(), eq(eventId), any(), any(), anyBoolean(), eq(userId)))
+                .thenReturn(upload);
+
+        service = newService();
+
+        assertThat(complete(key).getUploadId()).isEqualTo(upload.getUuid());
+    }
+
+    @Test
+    void aKeyCompletedForAnotherEventIsRefusedWithoutTouchingStorage() throws Exception {
+        String key = issueKey(userId);
+        UUID otherEvent = UUID.randomUUID();
+        when(events.isEventAcceptingUploads(otherEvent)).thenReturn(true);
+
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> service.completeUpload(
+                otherEvent, key, "a.jpg", "image/jpeg", SIZE, null, null, false, SHA, userId, Role.USER));
+
+        assertThat(thrown).isInstanceOf(ApiResponseException.class);
+        verifyStorageUntouched();
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.ISSUED);
+    }
+
+    @Test
+    void anExpiredKeyIsRefusedWithoutTouchingStorage() throws Exception {
+        String key = issueKey(userId);
+        storedObject(key, SIZE, "image/jpeg", SHA);
+        clock.advance(java.time.Duration.ofMinutes(21));
+        org.mockito.Mockito.clearInvocations(r2);
+
+        expectRejected(key);
+
+        verifyStorageUntouched();
+    }
+
+    @Test
+    void aKeyAnotherRequestIsCompletingIsRefusedWithoutTouchingStorage() throws Exception {
+        String key = issueKey(userId);
+        db.row(db.rowFor(key).getId()).setStatus(PendingUploadStatus.COMPLETING);
+
+        ApiResponseException e = expectRejected(key);
+
+        assertThat(e.getMessage()).contains("already being completed");
+        verifyStorageUntouched();
+        // and the other request still holds it
+        assertThat(db.rowFor(key).getStatus()).isEqualTo(PendingUploadStatus.COMPLETING);
     }
 }

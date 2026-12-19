@@ -8,6 +8,7 @@ import com.ibrasoft.lensbridge.model.board.Device;
 import com.ibrasoft.lensbridge.model.board.frames.FrameDefinition;
 import com.ibrasoft.lensbridge.model.board.frames.PosterFrameConfig;
 import com.ibrasoft.lensbridge.repository.sql.DeviceRepository;
+import com.ibrasoft.lensbridge.service.PublicMediaStorage;
 import com.ibrasoft.lensbridge.service.R2StorageService;
 import com.ibrasoft.lensbridge.service.board.BoardPayloadAssembler;
 import lombok.extern.slf4j.Slf4j;
@@ -96,7 +97,7 @@ public class OfflineBundleService {
 
     private final BoardPayloadAssembler payloadAssembler;
     private final DeviceRepository deviceRepository;
-    private final R2StorageService r2StorageService;
+    private final PublicMediaStorage r2StorageService;
     /**
      * Spring's own mapper, so each {@code payloads/<date>.json} serializes a
      * {@link com.ibrasoft.lensbridge.dto.board.response.MusallahBoardPayload} with the same
@@ -112,7 +113,7 @@ public class OfflineBundleService {
     @Autowired
     public OfflineBundleService(BoardPayloadAssembler payloadAssembler,
                                 DeviceRepository deviceRepository,
-                                R2StorageService r2StorageService,
+                                PublicMediaStorage r2StorageService,
                                 ObjectMapper objectMapper,
                                 ContentSigningService signingService) {
         this(payloadAssembler, deviceRepository, r2StorageService, objectMapper, signingService,
@@ -121,7 +122,7 @@ public class OfflineBundleService {
 
     OfflineBundleService(BoardPayloadAssembler payloadAssembler,
                          DeviceRepository deviceRepository,
-                         R2StorageService r2StorageService,
+                         PublicMediaStorage r2StorageService,
                          ObjectMapper objectMapper,
                          ContentSigningService signingService,
                          Clock clock) {

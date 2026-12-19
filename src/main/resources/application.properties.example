@@ -75,13 +75,25 @@ musallahboard.release.agent-channel-url=https://github.com/LensBridge/agent/rele
 # published by GET /api/agent/signing-keys so boards keep trusting what they already hold.
 musallahboard.content-signing.previous-public-keys=
 
-# Cloudflare R2
+# Cloudflare R2: two buckets.
+#   bucket-name          PUBLIC, served under public-url (a custom domain). Board posters.
+#   private-bucket-name  PRIVATE: no custom domain, no r2.dev URL. People's media submissions,
+#                        reached only by signed URLs on the endpoint below. Needs a CORS rule
+#                        allowing PUT from the frontend's origin (browsers upload straight to it).
+#                        Left empty, submissions share the public bucket, where anyone who learns
+#                        an object key can fetch the file; a warning says so at startup.
+# The access key needs read and write on both buckets.
 cloudflare.r2.endpoint=https://<account-id>.r2.cloudflarestorage.com
 cloudflare.r2.access-key-id=replace-with-r2-access-key
 cloudflare.r2.secret-access-key=replace-with-r2-secret
 cloudflare.r2.bucket-name=lensbridge-media
+cloudflare.r2.private-bucket-name=lensbridge-media-private
 cloudflare.r2.public-url=https://media.lensbridge.tech
 cloudflare.r2.url-expiration-minutes=15
+# Moves submissions stored before the split (images/ and the thumbnail folder) from the public
+# bucket to the private one at startup. Turn on together with private-bucket-name; safe to leave
+# on (it only moves what is still there). Env: LENSBRIDGE_STORAGE_MOVE_LEGACY_UPLOADS.
+lensbridge.storage.move-legacy-uploads=false
 
 # Uploads
 # Media submissions (new uploads) open? false makes presign/complete answer 503; reading,

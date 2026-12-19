@@ -5,7 +5,6 @@ import com.ibrasoft.lensbridge.model.upload.MediaEvent;
 import com.ibrasoft.lensbridge.repository.upload.EventsRepository;
 import com.ibrasoft.lensbridge.repository.upload.UploadRepository;
 import com.ibrasoft.lensbridge.service.GalleryService;
-import com.ibrasoft.lensbridge.service.R2StorageService;
 import com.ibrasoft.lensbridge.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,7 @@ class GalleryControllerTest {
     @BeforeEach
     void setUp() {
         GalleryService service = new GalleryService(uploadRepository, mock(UserService.class),
-                mock(EventsRepository.class), mock(R2StorageService.class));
+                mock(EventsRepository.class), mock(com.ibrasoft.lensbridge.service.PrivateMediaStorage.class));
         mockMvc = MockMvcBuilders.standaloneSetup(new GalleryController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())

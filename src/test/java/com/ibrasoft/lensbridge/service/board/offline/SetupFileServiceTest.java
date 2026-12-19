@@ -9,6 +9,7 @@ import com.ibrasoft.lensbridge.model.board.Device;
 import com.ibrasoft.lensbridge.model.board.Location;
 import com.ibrasoft.lensbridge.model.board.embedded.DeviceConfig;
 import com.ibrasoft.lensbridge.repository.sql.DeviceRepository;
+import com.ibrasoft.lensbridge.service.PublicMediaStorage;
 import com.ibrasoft.lensbridge.service.R2StorageService;
 import com.ibrasoft.lensbridge.service.board.BoardPayloadAssembler;
 import org.junit.jupiter.api.BeforeEach;
@@ -184,7 +185,7 @@ class SetupFileServiceTest {
     @Test
     void theProvisionManifestHasTheContentManifestsShape() throws Exception {
         BoardPayloadAssembler assembler = new BoardPayloadAssembler(List.of(), ZoneId.of("UTC"));
-        OfflineBundleService content = new OfflineBundleService(assembler, deviceRepository, mock(R2StorageService.class),
+        OfflineBundleService content = new OfflineBundleService(assembler, deviceRepository, mock(PublicMediaStorage.class),
                 objectMapper, signer, Clock.fixed(NOW, ZoneOffset.UTC));
         JsonNode contentManifest = AgentPackageRules.verify(
                 AgentPackageRules.bytesOf(content.build(DEVICE_ID, 2)), contentKey).manifest();

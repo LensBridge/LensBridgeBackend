@@ -12,7 +12,6 @@ import com.ibrasoft.lensbridge.util.Patch;
 import com.ibrasoft.lensbridge.repository.sql.PosterRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -27,11 +26,8 @@ import java.util.UUID;
 public class PosterService {
 
     private final PosterRepository posterRepository;
-    private final R2StorageService r2StorageService;
+    private final PublicMediaStorage r2StorageService;
     private final ContentChangeNotifier contentChanges;
-
-    @Value("${cloudflare.r2.public-url}")
-    private String publicUrl;
 
     /**
      * Get all posters, sorted by startDate descending (newest first).
@@ -88,7 +84,7 @@ public class PosterService {
 
         Poster poster = Poster.builder()
                 .title(request.getTitle())
-                .image(publicUrl + "/" + objectKey)
+                .image(r2StorageService.publicUrlFor(objectKey))
                 .duration(request.getDuration())
                 .startTime(request.getStartTime())
                 .endTime(request.getEndTime())
@@ -162,7 +158,7 @@ public class PosterService {
                     ErrorResponse.of("Failed to upload poster image: " + e.getMessage()));
         }
 
-        poster.setImage(publicUrl + "/" + objectKey);
+        poster.setImage(r2StorageService.publicUrlFor(objectKey));
         poster = posterRepository.save(poster);
         log.info("Updated poster image: id={}", posterId);
 

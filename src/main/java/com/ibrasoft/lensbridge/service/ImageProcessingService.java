@@ -26,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
 @Slf4j
 public class ImageProcessingService {
 
-    private final R2StorageService r2StorageService;
+    private final PrivateMediaStorage r2StorageService;
     private final UploadRepository uploadRepository;
     private final ImageProcessingProperties properties;
 
