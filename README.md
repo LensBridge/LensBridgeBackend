@@ -78,7 +78,7 @@ Media lives in two R2 buckets:
 | Public | `cloudflare.r2.bucket-name` | Board posters | Served to anyone under `cloudflare.r2.public-url` (a custom domain) |
 | Private | `cloudflare.r2.private-bucket-name` | People's media submissions and their thumbnails | No public access. Reached only through short-lived signed URLs |
 
-Set up the private bucket with **no custom domain and the `r2.dev` URL turned off**. R2 checks a signed URL only on its S3 endpoint (`<account-id>.r2.cloudflarestorage.com`); on a custom domain the signature is ignored and the file is served to anyone. Browsers upload straight to the private bucket, so give it a CORS rule allowing `PUT` from the frontend's origin. A frontend Content Security Policy must allow images from the S3 endpoint.
+Set up the private bucket with **no custom domain and the `r2.dev` URL turned off**. R2 checks a signed URL only on its S3 endpoint (`<account-id>.r2.cloudflarestorage.com`); on a custom domain the signature is ignored and the file is served to anyone. Browsers upload straight to the private bucket and the frontend downloads from it with `fetch` (the Download buttons, HEIC previews), so give it a CORS rule allowing `GET`, `HEAD` and `PUT` from the frontend's origin, with `Content-Type` as an allowed header. A frontend Content Security Policy must allow images from the S3 endpoint.
 
 Without `cloudflare.r2.private-bucket-name`, submissions fall back to the public bucket and the app warns at startup.
 

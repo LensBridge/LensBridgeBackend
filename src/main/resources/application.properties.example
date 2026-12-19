@@ -79,7 +79,8 @@ musallahboard.content-signing.previous-public-keys=
 #   bucket-name          PUBLIC, served under public-url (a custom domain). Board posters.
 #   private-bucket-name  PRIVATE: no custom domain, no r2.dev URL. People's media submissions,
 #                        reached only by signed URLs on the endpoint below. Needs a CORS rule
-#                        allowing PUT from the frontend's origin (browsers upload straight to it).
+#                        allowing GET, HEAD and PUT from the frontend's origin, with Content-Type
+#                        as an allowed header (browsers upload to it and download from it).
 #                        Left empty, submissions share the public bucket, where anyone who learns
 #                        an object key can fetch the file; a warning says so at startup.
 # The access key needs read and write on both buckets.
