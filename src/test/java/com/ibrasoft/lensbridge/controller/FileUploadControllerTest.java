@@ -297,4 +297,20 @@ class FileUploadControllerTest {
 
         verify(uploadService).getUploadsByEventAsDto(eq(eventId), eq(caller.getId()), eq(false), any(Pageable.class));
     }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /** The upload page reads this to say submissions are closed before anyone picks files. */
+    @Test
+    void theLimitsSayWhetherSubmissionsAreOpen() throws Exception {
+        when(limits.getLimitsForRole(Role.USER, caller.getId())).thenAnswer(inv ->
+                com.ibrasoft.lensbridge.dto.upload.response.UploadLimitsResponse.builder().role("user").build());
+
+        mvc(true).perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/upload/limits"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submissionsOpen").value(true));
+        mvc(false).perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/upload/limits"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.submissionsOpen").value(false));
+    }
 }

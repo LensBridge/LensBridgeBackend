@@ -10,8 +10,12 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * Counts failed sign-ins per key (the email) and locks the key out once it reaches
- * {@code login.maxAttempts}.
+ * Counts failed sign-ins per key and locks the key out once it reaches {@code login.maxAttempts}.
+ * <p>
+ * The key is the email together with the client's address ({@link #key}). Keyed by the email
+ * alone, anyone could lock a person out of their own account by typing their email with wrong
+ * passwords; this way the lockout lands on the address doing the guessing. Guessing from many
+ * addresses at once is limited by the per-address rate limit on every request.
  *
  * <p>Counters live in a bounded Caffeine cache. An entry expires one lockout duration after its
  * last failed attempt, which is exactly when the lockout ends, so expiry needs no bookkeeping
@@ -43,6 +47,12 @@ public class LoginAttemptService {
                 // bound deterministic instead of lagging behind a burst on a shared pool.
                 .executor(Runnable::run)
                 .build();
+    }
+
+    /** The lockout key for a sign-in to {@code email} from {@code clientAddress}. */
+    public static String key(String email, String clientAddress) {
+        String normalized = email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+        return normalized + "|" + clientAddress;
     }
 
     public void recordFailedAttempt(String key) {

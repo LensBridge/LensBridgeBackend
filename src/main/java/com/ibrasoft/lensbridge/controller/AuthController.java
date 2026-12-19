@@ -39,6 +39,9 @@ import com.ibrasoft.lensbridge.model.auth.User;
 import com.ibrasoft.lensbridge.security.services.AuthorityResolver;
 import com.ibrasoft.lensbridge.security.CurrentUser;
 import com.ibrasoft.lensbridge.security.LoginAttemptService;
+import org.springframework.security.authentication.DisabledException;
+import jakarta.servlet.http.HttpServletRequest;
+import com.ibrasoft.lensbridge.security.ClientAddress;
 import com.ibrasoft.lensbridge.security.jwt.JwtUtils;
 import com.ibrasoft.lensbridge.service.RefreshTokenService;
 import com.ibrasoft.lensbridge.service.UserService;
@@ -59,14 +62,17 @@ public class AuthController {
     @Operation(operationId = "signIn", summary = "Authenticate with email and password")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Authenticated; access and refresh tokens issued"),
-            @ApiResponse(responseCode = "401", description = "Bad credentials or disabled account",
+            @ApiResponse(responseCode = "401", description = "Bad credentials",
                     content = @Content(schema = @Schema(implementation = MessageResponse.class))),
-            @ApiResponse(responseCode = "429", description = "Too many failed attempts; account temporarily locked",
+            @ApiResponse(responseCode = "403", description = "Correct password, but the email address is not verified yet",
+                    content = @Content(schema = @Schema(implementation = MessageResponse.class))),
+            @ApiResponse(responseCode = "429", description = "Too many failed attempts from this address; sign-in temporarily locked",
                     content = @Content(schema = @Schema(implementation = MessageResponse.class)))
     })
     @PostMapping("/signin")
-    public ResponseEntity<JwtResponse> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
-        String clientKey = loginRequest.getEmail();
+    public ResponseEntity<JwtResponse> authenticateUser(@Valid @RequestBody LoginRequest loginRequest,
+                                                        HttpServletRequest request) {
+        String clientKey = LoginAttemptService.key(loginRequest.getEmail(), ClientAddress.of(request));
 
         if (loginAttemptService.isBlocked(clientKey)) {
             throw new ApiResponseException(HttpStatus.TOO_MANY_REQUESTS,
@@ -104,6 +110,10 @@ public class AuthController {
                     user.getEmail(),
                     roles,
                     permissions));
+        } catch (DisabledException e) {
+            // The password was right; only the verification is missing. Counting it would lock
+            // out someone who signs in a few times before finding the verification email.
+            throw e;
         } catch (Exception e) {
             loginAttemptService.recordFailedAttempt(clientKey);
             throw e;

@@ -4,8 +4,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AccountExpiredException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -44,9 +49,26 @@ public class WebSecurityConfig {
 
   @Bean
   public DaoAuthenticationProvider authenticationProvider() {
-    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
-    authProvider.setPasswordEncoder(passwordEncoder());
+    return buildAuthenticationProvider(userDetailsService, passwordEncoder());
+  }
 
+  /**
+   * An unverified account is a disabled one. Spring checks "disabled" before the password by
+   * default, which tells anyone who types an email whether it belongs to an unverified account.
+   * Here the password is checked first, so only its owner learns they still have to verify.
+   */
+  static DaoAuthenticationProvider buildAuthenticationProvider(UserDetailsService userDetailsService,
+                                                               PasswordEncoder passwordEncoder) {
+    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
+    authProvider.setPasswordEncoder(passwordEncoder);
+    authProvider.setPreAuthenticationChecks(user -> {
+      if (!user.isAccountNonLocked()) throw new LockedException("User account is locked");
+      if (!user.isAccountNonExpired()) throw new AccountExpiredException("User account has expired");
+    });
+    authProvider.setPostAuthenticationChecks(user -> {
+      if (!user.isEnabled()) throw new DisabledException("User account is not verified");
+      if (!user.isCredentialsNonExpired()) throw new CredentialsExpiredException("User credentials have expired");
+    });
     return authProvider;
   }
 

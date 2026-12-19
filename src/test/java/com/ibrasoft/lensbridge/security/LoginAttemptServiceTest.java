@@ -160,4 +160,29 @@ class LoginAttemptServiceTest {
 
         assertThat(cache().getIfPresent("user@x")).isEqualTo(threads * perThread);
     }
+
+    // ── the key ───────────────────────────────────────────────────────────────
+
+    @Test
+    void theKeyIsTheEmailTogetherWithTheClientAddress() {
+        assertThat(LoginAttemptService.key("Someone@Mail.UToronto.ca ", "203.0.113.7"))
+                .isEqualTo("someone@mail.utoronto.ca|203.0.113.7");
+    }
+
+    /** Wrong passwords from one address must not lock the owner out from another. */
+    @Test
+    void aLockoutFromOneAddressDoesNotLockTheSameEmailElsewhere() {
+        fail(LoginAttemptService.key("victim@mail.utoronto.ca", "203.0.113.7"), 5);
+
+        assertThat(service.isBlocked(LoginAttemptService.key("victim@mail.utoronto.ca", "203.0.113.7"))).isTrue();
+        assertThat(service.isBlocked(LoginAttemptService.key("victim@mail.utoronto.ca", "198.51.100.2"))).isFalse();
+    }
+
+    /** Changing the case of the email is not a way around the lockout. */
+    @Test
+    void theEmailsCaseDoesNotMakeANewKey() {
+        fail(LoginAttemptService.key("Victim@Mail.UToronto.ca", "203.0.113.7"), 5);
+
+        assertThat(service.isBlocked(LoginAttemptService.key("victim@mail.utoronto.ca", "203.0.113.7"))).isTrue();
+    }
 }

@@ -108,7 +108,9 @@ public class FileUploadController {
     @PreAuthorize("hasRole('" + Role.Authority.USER + "')")
     public ResponseEntity<UploadLimitsResponse> getUploadLimits(@CurrentUser User user, Authentication authentication) {
         Role role = uploadLimitsService.getHighestRole(authentication);
-        return ResponseEntity.ok(uploadLimitsService.getLimitsForRole(role, user.getId()));
+        UploadLimitsResponse limits = uploadLimitsService.getLimitsForRole(role, user.getId());
+        limits.setSubmissionsOpen(mediaSubmissions.isOpen());
+        return ResponseEntity.ok(limits);
     }
 
     /** The same test the admin controller applies: the legacy ADMIN role or the moderate permission. */

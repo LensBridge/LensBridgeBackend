@@ -39,6 +39,7 @@ class GlobalExceptionHandlerTest {
     private static final String URL = "/test/echo";
     private static final String CONFLICT_URL = "/test/conflict";
     private static final String PASSTHROUGH_URL = "/test/passthrough";
+    private static final String UNVERIFIED_URL = "/test/unverified";
 
     private MockMvc mockMvc;
 
@@ -59,6 +60,11 @@ class GlobalExceptionHandlerTest {
         MessageResponse conflict() {
             throw new ApiResponseException(HttpStatus.CONFLICT,
                     ErrorResponse.of("That instagram URL is already promoted"));
+        }
+
+        @GetMapping(UNVERIFIED_URL)
+        MessageResponse unverified() {
+            throw new org.springframework.security.authentication.DisabledException("User account is not verified");
         }
 
         @GetMapping(PASSTHROUGH_URL)
@@ -158,5 +164,17 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.dailyLimit").value(5))
                 .andExpect(jsonPath("$.uploadsToday").value(5))
                 .andExpect(jsonPath("$.error").value("Daily limit reached"));
+    }
+
+    /**
+     * Only a sign-in with the right password reaches this (the provider checks the password
+     * first), so it can say what is wrong. A 403 rather than a 401 keeps the client's token
+     * refresh, which runs on any 401, out of it, and tells the sign-in page which message to show.
+     */
+    @Test
+    void anUnverifiedAccountIsA403AskingForVerification() throws Exception {
+        mockMvc.perform(get(UNVERIFIED_URL))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(GlobalExceptionHandler.EMAIL_NOT_VERIFIED_MESSAGE));
     }
 }

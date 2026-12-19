@@ -19,8 +19,12 @@ public class UploadLimitsResponse {
     private long maxSizeBytes;
     private long maxSizeMB;
     private List<String> allowedContentTypes;
-    private int videoMaxDurationSeconds;
     private int dailyLimit;
     private long uploadsToday;
     private long uploadsRemaining;
+    /**
+     * False while new submissions are closed (lensbridge.media-submissions.enabled), so a client
+     * can say so before anyone picks files; presign and complete answer 503 meanwhile.
+     */
+    private boolean submissionsOpen;
 }

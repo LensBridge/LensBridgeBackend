@@ -237,10 +237,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new MessageResponse("Invalid username or password"));
     }
 
+    /** Correct password, but the email is not verified yet (see WebSecurityConfig). */
+    public static final String EMAIL_NOT_VERIFIED_MESSAGE =
+            "Please verify your email address before signing in. Check your inbox for the verification email.";
+
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<MessageResponse> handleDisabledException(DisabledException ex) {
-        log.warn("Authentication failed - account disabled: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new MessageResponse("Account is disabled. Please verify your email."));
+        log.warn("Authentication failed - account not verified: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse(EMAIL_NOT_VERIFIED_MESSAGE));
     }
 
     @ExceptionHandler(AuthorizationDeniedException.class)

@@ -2958,13 +2958,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
-          description: Bad credentials or disabled account
+          description: Bad credentials
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+          description: "Correct password, but the email address is not verified yet"
         "429":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
-          description: Too many failed attempts; account temporarily locked
+          description: Too many failed attempts from this address; sign-in temporarily
+            locked
         default:
           content:
             application/json:
@@ -5311,15 +5318,14 @@ components:
           format: int64
         role:
           type: string
+        submissionsOpen:
+          type: boolean
         uploadsRemaining:
           type: integer
           format: int64
         uploadsToday:
           type: integer
           format: int64
-        videoMaxDurationSeconds:
-          type: integer
-          format: int32
     UserInfoResponse:
       type: object
       properties:
